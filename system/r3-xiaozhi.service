@@ -1,0 +1,18 @@
+[Unit]
+Description=Xe R3: cau noi Xiaozhi (MCP) qua ROS
+After=r3-ros.service network-online.target
+Wants=network-online.target r3-ros.service
+
+[Service]
+User=micoair
+Environment=HOME=/home/micoair
+Environment=R3_SERIAL=auto
+WorkingDirectory=/home/micoair/r3_xiaozhi
+# MCP_ENDPOINT doc tu file /home/micoair/r3_xiaozhi/.env
+ExecStartPre=/bin/sleep 10
+ExecStart=/home/micoair/r3_xiaozhi/.venv/bin/python mcp_pipe.py r3_mcp.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

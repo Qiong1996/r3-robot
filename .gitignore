@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+# cau hinh rieng tren tung xe va khoa MCP: khong dua len
+system/r3.env
+.env
+.venv/
+# tai ve luc cai
+r3_robot/web/roslib.min.js
+# ban do
+*.posegraph
+*.data
+*.pgm

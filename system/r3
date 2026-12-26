@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Lenh tat quan ly xe R3. Go "r3" de xem huong dan.
+ENV=~/r3_nav/system/r3.env
+M=~/maps
+setenv() { grep -q "^$1=" $ENV && sed -i "s/^$1=.*/$1=$2/" $ENV || echo "$1=$2" >> $ENV; }
+backup_auto() {
+  ls $M/auto.* $M/auto_*.* >/dev/null 2>&1 || return 0
+  local d=$M/cu_$(date +%Y%m%d_%H%M%S); mkdir -p $d; mv $M/auto.* $M/auto_*.* $d/ 2>/dev/null; echo "Ban do cu da cat vao $d"
+}
+case "$1" in
+  start)   sudo systemctl start r3-ros r3-xiaozhi ;;
+  stop)    sudo systemctl stop r3-xiaozhi r3-ros ;;
+  restart) sudo systemctl restart r3-ros; sleep 3; sudo systemctl restart r3-xiaozhi ;;
+  status)  systemctl --no-pager -l status r3-ros r3-xiaozhi | grep -E "●|Active:"
+           echo "--- cau hinh ($ENV):"; cat $ENV
+           echo "--- ban do tu luu:"; ls -la --time-style=+%d/%m\ %H:%M $M/auto.posegraph $M/auto_pose.yaml 2>/dev/null || echo "(chua co)"
+           echo "--- phien ban code:"; grep -m1 VERSION ~/r3_nav/VERSION 2>/dev/null || echo "(cu, chua co VERSION)" ;;
+  log)     journalctl -u r3-ros -f -n 50 ;;
+  xlog)    journalctl -u r3-xiaozhi -f -n 50 ;;
+  loi)     journalctl -u r3-ros -b --no-pager | grep -i -E "error|fail|warn|loi|gui lai|pin yeu|nap ban do|lap ban do|tu luu|kham pha" | grep -v -i "token" | tail -${2:-40} ;;
+  kiemtra) source /opt/ros/jazzy/setup.bash
+           echo "== phien ban: $(cat ~/r3_nav/VERSION 2>/dev/null)"
+           echo "== ban do tu luu:"; ls -la ~/maps/auto.* 2>/dev/null || echo "(chua co)"
+           echo "== nut dang chay:"; ros2 node list 2>/dev/null | tr '\n' ' '; echo
+           TOPICS="/scan /odom /map"
+           if grep -q '^R3_LIDAR=s1' $ENV; then
+             TOPICS="/scan /scan_cam /r3/rear_dist /odom /map"
+             ls -l /dev/rplidar 2>/dev/null || echo "== KHONG THAY /dev/rplidar (cam lai lidar, kiem tra day USB)"
+           fi
+           for t in $TOPICS; do printf "== %-5s " $t; timeout 6 ros2 topic hz $t 2>&1 | grep -m1 "average rate" || echo "KHONG CO DU LIEU"; done
+           printf "== TF map->base_link: "; timeout 4 ros2 run tf2_ros tf2_echo map base_link 2>&1 | grep -m1 -E "Translation" || echo "KHONG CO"
+           echo "== slam_toolbox log:"; journalctl -u r3-ros -b --no-pager | grep -i -E "slam_toolbox|posegraph|process has died|segfault|exit code" | tail -12
+           "$0" loi 25 ;;
+  noi)     shift; [ -n "$*" ] || { echo 'Dung: r3 noi "cau goi y cho Xiaozhi"'; exit 1; }
+           curl -s -G "http://127.0.0.1:8090/xz/push" --data-urlencode "text=$*"; echo ;;
+  chudong) [ "$2" = on ] && setenv R3_PROACTIVE 1 || setenv R3_PROACTIVE 0
+           echo "Xiaozhi tu bat chuyen: ${2:-off}"; "$0" restart ;;
+  mode)    [ "$2" = nav ] || [ "$2" = slam ] || { echo "Dung: r3 mode nav|slam"; exit 1; }
+           setenv R3_MODE $2; echo "Che do: $2"; "$0" restart ;;
+  lidar)   [ "$2" = s1 ] || [ "$2" = none ] || { echo "Dung: r3 lidar s1|none"; exit 1; }
+           setenv R3_LIDAR $2; echo "Lidar: $2"; "$0" restart ;;
+  autoexplore) [ "$2" = on ] && setenv R3_AUTO_EXPLORE 1 || setenv R3_AUTO_EXPLORE 0
+           echo "Tu kham pha khi bat nguon: ${2:-off}"; "$0" restart ;;
+  newmap)  "$0" stop; backup_auto; setenv R3_MAP ""; setenv R3_MAP_LOCK 0; echo "Lap ban do moi (da mo khoa)"; "$0" start ;;
+  khoamap) if [ "$2" = on ]; then
+             [ -f $M/auto.posegraph ] || { echo "Chua co ban do de khoa. Lap ban do truoc (r3 newmap, kham pha)."; exit 1; }
+             mkdir -p $M/khoa && cp $M/auto.posegraph $M/auto.data $M/auto_grid.npz $M/khoa/ 2>/dev/null
+             setenv R3_MAP_LOCK 1; echo "Da KHOA ban do (ban sao o ~/maps/khoa). Xe chi dinh vi, khong ve them."
+           else setenv R3_MAP_LOCK 0; echo "Da MO KHOA: xe se ve them vao ban do."; fi
+           "$0" restart ;;
+  savemap) [ -n "$2" ] || { echo "Dung: r3 savemap <ten>  (chep ban do tu luu thanh ban rieng)"; exit 1; }
+           for e in posegraph data; do cp $M/auto.$e $M/"$2".$e; done && cp $M/auto_pose.yaml $M/"$2"_pose.yaml 2>/dev/null
+           echo "Da chep thanh ~/maps/$2" ;;
+  usemap)  [ -n "$2" ] || { echo "Dung: r3 usemap <ten>"; ls $M/*.posegraph 2>/dev/null; exit 1; }
+           [ -f $M/"$2".posegraph ] || { echo "Khong co $M/$2.posegraph"; exit 1; }
+           "$0" stop; backup_auto
+           for e in posegraph data; do cp $M/"$2".$e $M/auto.$e; done
+           cp $M/"$2"_pose.yaml $M/auto_pose.yaml 2>/dev/null || echo "Khong co vi tri luu -> dat xe dung cho xuat phat luc lap ban do $2"
+           setenv R3_MAP ""; "$0" start ;;
+  calib)   source /opt/ros/jazzy/setup.bash
+           export AMENT_PREFIX_PATH=$HOME/r3_ws/install/r3_robot:$AMENT_PREFIX_PATH
+           export PYTHONPATH=$HOME/r3_ws/install/r3_robot/lib/python3.12/site-packages:$PYTHONPATH
+           ros2 run r3_robot r3_calib "${2:-quay}" ;;
+  map)     source /opt/ros/jazzy/setup.bash
+           mkdir -p $M && ros2 run nav2_map_server map_saver_cli -f $M/"${2:-ban_do_nha}" && echo "Da luu anh $M/${2:-ban_do_nha}.pgm/.yaml" ;;
+  *)       cat <<'H'
+r3 start | stop | restart | status | log | xlog
+r3 kiemtra              kiem tra camera, banh xe, ban do, slam
+r3 noi "<cau>"          bao Xiaozhi tu noi/lam theo cau nay ngay
+r3 chudong on|off       Xiaozhi tu bat chuyen khi ranh (gio yen lang 22h-7h)
+r3 loi [so dong]        xem loi/canh bao tu lan bat nguon nay
+r3 mode nav|slam        che do khi bat nguon
+r3 autoexplore on|off   tu kham pha ngay khi bat nguon
+r3 lidar s1|none        bat/tat RPLIDAR S1 (vi tri lap: R3_LIDAR_X/Z/YAW trong r3.env)
+r3 newmap               cat ban do cu vao ~/maps/cu_*, lap ban do moi
+r3 khoamap on|off       khoa ban do: chi dinh vi, khong ve them (tat/bat may khong bi nhoe)
+r3 savemap <ten>        chep ban do tu luu thanh ban rieng
+r3 usemap <ten>         dung lai ban do rieng da chep
+r3 calib thang|quay     hieu chinh
+r3 map <ten>            luu anh ban do (.pgm)
+H
+           ;;
+esac

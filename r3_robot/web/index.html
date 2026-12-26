@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xe R3 – Bản đồ</title>
+<script src="roslib.min.js"></script>
+<style>
+  :root { --bg:#0f1115; --panel:#181b22; --line:#2a2f3a; --text:#e6e8ee; --muted:#8b93a7; --acc:#3fa7ff; --warn:#ff5a4f; --ok:#36c27a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; gap:12px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0 8px 0 0; }
+  .pill { padding:3px 10px; border-radius:999px; background:var(--panel); border:1px solid var(--line); color:var(--muted); }
+  .pill.ok { color:var(--ok); border-color:#245b3f; } .pill.bad { color:var(--warn); border-color:#5b2424; }
+  main { display:grid; grid-template-columns: 1fr 340px; gap:12px; padding:12px; height:calc(100vh - 56px); }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; height:auto; } #mapwrap { height:60vh; } }
+  #mapwrap { position:relative; background:#0b0d11; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  canvas { width:100%; height:100%; display:block; cursor:crosshair; touch-action:none; }
+  .side { display:flex; flex-direction:column; gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .card h2 { font-size:13px; margin:0 0 8px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  #depth { width:100%; border-radius:6px; background:#000; min-height:120px; }
+  button { font:inherit; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:#222734; color:var(--text); cursor:pointer; }
+  button.stop { background:var(--warn); border-color:var(--warn); color:#fff; font-weight:700; width:100%; padding:14px; font-size:16px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .hint { color:var(--muted); font-size:12px; margin-top:6px; }
+  .legend { position:absolute; left:10px; bottom:10px; font-size:12px; color:var(--muted); background:rgba(0,0,0,.55); padding:6px 8px; border-radius:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 Xe R3</h1>
+  <span id="conn" class="pill bad">Chưa kết nối</span>
+  <span id="batt" class="pill">Pin: –</span>
+  <span id="state" class="pill">Đứng yên</span>
+</header>
+<main>
+  <div id="mapwrap">
+    <canvas id="map"></canvas>
+    <div class="legend">Bấm vào bản đồ để xe tự đi tới · Lăn chuột để phóng to · Kéo để di chuyển · <span style="color:#ff8c1a">— — hàng rào ảo</span></div>
+  </div>
+  <div class="side">
+    <div class="card">
+      <button class="stop" id="btnStop">⏹ DỪNG XE</button>
+      <div class="row" style="margin-top:8px">
+        <button id="btnResume">▶ Cho chạy lại</button>
+        <button id="btnCenter">⌖ Về vị trí xe</button>
+        <button id="btnFollow">🎯 Bám theo xe</button>
+      </div>
+      <div class="hint" id="goalInfo">Chưa có điểm đến.</div>
+    </div>
+    <div class="card">
+      <h2>Tự động</h2>
+      <div class="row">
+        <button id="btnExplore">🗺 Tự khám phá nhà</button>
+        <button id="btnWander">🧭 Tự đi lang thang</button>
+        <button id="btnSave">💾 Lưu bản đồ</button>
+      </div>
+      <div class="hint" id="exploreInfo">Khám phá: TẮT</div>
+      <div class="hint" id="wanderInfo">Lang thang: TẮT</div>
+      <div class="hint" id="blockInfo"></div>
+      <div class="hint" id="saveInfo"></div>
+    </div>
+    <div class="card">
+      <h2>Vị trí xe & chỗ đã lưu</h2>
+      <div class="hint" id="poseInfo" style="margin-bottom:6px">…</div>
+      <div class="row">
+        <button id="btnReloc">🔍 Tự tìm vị trí</button>
+        <button id="btnSetPose">📍 Đặt vị trí xe</button>
+        <button id="btnPlaceSave">🏠 Lưu chỗ này</button>
+      </div>
+      <div class="row" id="placeList" style="margin-top:6px"></div>
+      <div class="hint" id="placeInfo"></div>
+    </div>
+    <div class="card">
+      <h2>Hàng rào ảo</h2>
+      <div class="row">
+        <button id="btnFenceDraw">✏ Vẽ hàng rào</button>
+        <button id="btnFenceUndo">↶ Xoá điểm cuối</button>
+        <button id="btnFenceClear">🗑 Xoá hết</button>
+      </div>
+      <div class="hint" id="fenceInfo">Vẽ đường chắn ngang cửa ra vào, ban công, cầu thang… Xe sẽ không đi qua.</div>
+    </div>
+    <div class="card">
+      <h2>Camera Xiaozhi</h2>
+      <img id="xzcam" alt="Camera Xiaozhi" style="width:100%;border-radius:6px;background:#000;min-height:120px">
+      <div class="row" style="margin-top:6px">
+        <button id="btnXzCam">▶ Xem camera</button>
+        <button id="btnXzScreen">📺 Hiện lên màn Xiaozhi</button>
+      </div>
+      <div class="hint" id="xzCamInfo">Bấm "Xem camera". Khi Xiaozhi đang trò chuyện, camera tạm dừng.</div>
+    </div>
+    <div class="card">
+      <h2>Camera độ sâu D430</h2>
+      <img id="depth" alt="Ảnh độ sâu">
+      <div class="hint">Đỏ = gần, xanh = xa, đen = không đo được.</div>
+    </div>
+    <div class="card">
+      <h2>Lái tay</h2>
+      <div class="row">
+        <button data-v="0.15,0">⬆ Tiến</button>
+        <button data-v="-0.12,0">⬇ Lùi</button>
+        <button data-v="0,0.8">⟲ Trái</button>
+        <button data-v="0,-0.8">⟳ Phải</button>
+      </div>
+      <div class="hint">Giữ nút để chạy, thả ra là dừng.</div>
+      <div class="hint" style="margin-top:8px">⌨ <b>Bàn phím:</b> W/↑ tiến · S/↓ lùi · A/← trái · D/→ phải · giữ 2 phím để đi cong · <b>Shift</b> nhanh hơn · <b>Space</b> dừng · <b>Esc</b> DỪNG XE</div>
+      <div class="hint" id="keyInfo">Phím: dừng</div>
+    </div>
+  </div>
+</main>
+<script>
+const HOST = location.hostname || 'localhost';
+document.getElementById('depth').src =
+  `http://${HOST}:8081/stream?topic=/r3/depth_color&type=mjpeg&quality=60`;
+
+const ros = new ROSLIB.Ros({ url: `ws://${HOST}:9090` });
+const conn = document.getElementById('conn');
+ros.on('connection', () => { conn.textContent = 'Đã kết nối'; conn.className = 'pill ok'; });
+ros.on('close', () => { conn.textContent = 'Mất kết nối'; conn.className = 'pill bad'; setTimeout(() => ros.connect(`ws://${HOST}:9090`), 2000); });
+ros.on('error', () => {});
+
+const T = (name, type, extra = {}) => new ROSLIB.Topic({ ros, name, messageType: type, ...extra });
+const goalPub = T('/goal_pose', 'geometry_msgs/msg/PoseStamped');
+const estopPub = T('/r3/estop', 'std_msgs/msg/Bool');
+const cmdPub = T('/cmd_vel', 'geometry_msgs/msg/Twist');
+
+// ---------- trạng thái ----------
+let map = null, mapImg = null, robot = null, path = [], scan = null, goal = null;
+const cv = document.getElementById('map'), ctx = cv.getContext('2d');
+let view = { scale: 60, ox: 0, oy: 0 };   // pixel/m, gốc toạ độ trên màn hình
+let viewInit = false;
+
+T('/map', 'nav_msgs/msg/OccupancyGrid', { throttle_rate: 1000, compression: 'cbor' }).subscribe(m => {
+  map = m;
+  const w = m.info.width, h = m.info.height;
+  const off = new OffscreenCanvas(w, h), c = off.getContext('2d'), img = c.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = m.data[y * w + x], i = ((h - 1 - y) * w + x) * 4;
+    const col = v < 0 ? [28, 31, 40] : v > 50 ? [235, 238, 245] : [16, 60, 52];
+    img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255;
+  }
+  c.putImageData(img, 0, 0); mapImg = off;
+  if (!viewInit) { centerOn(m.info.origin.position.x + w * m.info.resolution / 2, m.info.origin.position.y + h * m.info.resolution / 2); viewInit = true; }
+});
+// Vị trí xe 15 lần/giây; vẽ trượt mượt tới vị trí mới mỗi khung hình
+let robotTarget = null, follow = false;
+T('/r3/robot_pose', 'geometry_msgs/msg/Pose2D', { throttle_rate: 50, queue_length: 1 }).subscribe(m => {
+  robotTarget = { x: m.x, y: m.y, th: m.theta };
+  if (!robot) robot = { ...robotTarget };
+});
+function smoothRobot(dt) {
+  if (!robot || !robotTarget) return;
+  const k = 1 - Math.exp(-dt * 14);           // ~70 ms để đuổi kịp
+  if (Math.hypot(robotTarget.x - robot.x, robotTarget.y - robot.y) > 1.0) { robot = { ...robotTarget }; return; }
+  robot.x += (robotTarget.x - robot.x) * k;
+  robot.y += (robotTarget.y - robot.y) * k;
+  const d = Math.atan2(Math.sin(robotTarget.th - robot.th), Math.cos(robotTarget.th - robot.th));
+  robot.th += d * k;
+}
+T('/plan', 'nav_msgs/msg/Path', { throttle_rate: 500 }).subscribe(m => { path = m.poses.map(p => [p.pose.position.x, p.pose.position.y]); });
+T('/scan', 'sensor_msgs/msg/LaserScan', { throttle_rate: 300 }).subscribe(m => { scan = m; });
+let scanYaw = 0;   // goc lap lidar so voi xe (lidar_guard phat), D430 = 0
+T('/r3/scan_yaw', 'std_msgs/msg/Float32').subscribe(m => { scanYaw = m.data; });
+T('/battery_voltage', 'std_msgs/msg/Float32', { throttle_rate: 2000 }).subscribe(m => {
+  const v = m.data, pct = Math.max(0, Math.min(100, Math.round((v - 9.6) / 3.0 * 100)));
+  const el = document.getElementById('batt');
+  el.textContent = `Pin: ${v.toFixed(1)} V (${pct}%)`; el.className = 'pill ' + (v < 10.5 ? 'bad' : 'ok');
+});
+T('/odom', 'nav_msgs/msg/Odometry', { throttle_rate: 500 }).subscribe(m => {
+  const v = m.twist.twist.linear.x, w = m.twist.twist.angular.z;
+  document.getElementById('state').textContent = (Math.abs(v) > 0.01 || Math.abs(w) > 0.05) ? `Đang chạy ${v.toFixed(2)} m/s` : 'Đứng yên';
+});
+
+// ---------- vẽ ----------
+const toScr = (x, y) => [view.ox + x * view.scale, view.oy - y * view.scale];
+const toWorld = (sx, sy) => [(sx - view.ox) / view.scale, (view.oy - sy) / view.scale];
+function centerOn(x, y) { view.ox = cv.clientWidth / 2 - x * view.scale; view.oy = cv.clientHeight / 2 + y * view.scale; }
+
+let lastFrame = performance.now();
+function draw() {
+  const now = performance.now(), dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+  smoothRobot(dt);
+  if (follow && robot) {   // khung nhìn trượt theo xe
+    const tx = cv.clientWidth / 2 - robot.x * view.scale, ty = cv.clientHeight / 2 + robot.y * view.scale;
+    const kf = 1 - Math.exp(-dt * 5); view.ox += (tx - view.ox) * kf; view.oy += (ty - view.oy) * kf;
+  }
+  const dpr = devicePixelRatio || 1;
+  if (cv.width !== cv.clientWidth * dpr) { cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0b0d11'; ctx.fillRect(0, 0, cv.clientWidth, cv.clientHeight);
+  if (map && mapImg) {
+    const r = map.info.resolution, o = map.info.origin.position;
+    const [sx, sy] = toScr(o.x, o.y + map.info.height * r);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(mapImg, sx, sy, map.info.width * r * view.scale, map.info.height * r * view.scale);
+  } else {
+    ctx.fillStyle = '#8b93a7'; ctx.font = '15px system-ui';
+    ctx.fillText('Đang chờ bản đồ… hãy lái xe đi một đoạn', 20, 30);
+  }
+  if (path.length > 1) {
+    ctx.strokeStyle = '#3fa7ff'; ctx.lineWidth = 3; ctx.beginPath();
+    path.forEach(([x, y], i) => { const [a, b] = toScr(x, y); i ? ctx.lineTo(a, b) : ctx.moveTo(a, b); });
+    ctx.stroke();
+  }
+  if (robot && scan) {  // vẽ điểm quét gần đúng quanh xe (bỏ qua độ lệch vị trí cảm biến)
+    ctx.fillStyle = 'rgba(255,90,79,.9)';
+    scan.ranges.forEach((d, i) => {
+      if (!(d > scan.range_min && d < scan.range_max)) return;
+      const a = robot.th + scanYaw + scan.angle_min + i * scan.angle_increment;
+      const [px, py] = toScr(robot.x + d * Math.cos(a), robot.y + d * Math.sin(a));
+      ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
+    });
+  }
+  if (goal) {
+    const [gx, gy] = toScr(goal.x, goal.y);
+    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(gx, gy, 10, 0, 7); ctx.stroke();
+  }
+  const drawLine = (pts, color, dash) => {
+    if (pts.length < 1) return;
+    ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.setLineDash(dash);
+    ctx.beginPath(); pts.forEach(([x, y], i) => { const [a, b] = toScr(x, y); i ? ctx.lineTo(a, b) : ctx.moveTo(a, b); });
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = color; pts.forEach(([x, y]) => { const [a, b] = toScr(x, y); ctx.fillRect(a - 3, b - 3, 6, 6); });
+  };
+  fences.forEach(f => drawLine(f, '#ff8c1a', [10, 6]));
+  if (poseMode && poseStart) {
+    const [a, b] = toScr(...poseStart);
+    ctx.strokeStyle = '#c77dff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(a, b, 9, 0, 7); ctx.stroke();
+    if (poseEnd) { const [c, d] = toScr(...poseEnd); ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); }
+  }
+  if (fenceDraw) drawLine(fenceCur, '#ffd23f', []);
+  if (robot) {
+    const [rx, ry] = toScr(robot.x, robot.y), s = Math.max(8, 0.18 * view.scale);
+    ctx.save(); ctx.translate(rx, ry); ctx.rotate(-robot.th);
+    ctx.fillStyle = '#36c27a'; ctx.beginPath();
+    ctx.moveTo(s * 1.4, 0); ctx.lineTo(-s, s * 0.8); ctx.lineTo(-s * 0.5, 0); ctx.lineTo(-s, -s * 0.8); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// ---------- tương tác: bấm = điểm đến, kéo = di chuyển, lăn = zoom ----------
+let drag = null, moved = false;
+let poseMode = false, poseStart = null, poseEnd = null;   // đặt vị trí: bấm = chỗ xe, kéo = hướng mũi xe
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  if (poseMode) { poseStart = toWorld(e.offsetX, e.offsetY); poseEnd = null; return; }
+  drag = [e.offsetX, e.offsetY]; moved = false;
+});
+cv.addEventListener('pointermove', e => {
+  if (poseMode && poseStart) { poseEnd = toWorld(e.offsetX, e.offsetY); return; }
+  if (!drag) return;
+  const dx = e.offsetX - drag[0], dy = e.offsetY - drag[1];
+  if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+  if (moved) { view.ox += dx; view.oy += dy; drag = [e.offsetX, e.offsetY];
+    if (follow) document.getElementById('btnFollow').click(); }
+});
+cv.addEventListener('pointerup', e => {
+  if (poseMode && poseStart) {
+    const [x, y] = poseStart, end = poseEnd || toWorld(e.offsetX, e.offsetY);
+    const yaw = Math.hypot(end[0] - x, end[1] - y) > 0.05 ? Math.atan2(end[1] - y, end[0] - x) : (robot ? robot.th : 0);
+    setPosePub.publish({ data: JSON.stringify({ x, y, yaw }) });
+    setPoseMode(false); poseStart = poseEnd = null;
+    document.getElementById('poseInfo').textContent = 'Đang nạp lại bản đồ tại vị trí vừa đặt…';
+    return;
+  }
+  if (!moved) {
+    const [wx, wy] = toWorld(e.offsetX, e.offsetY);
+    if (fenceDraw) { fenceCur.push([wx, wy]); updFenceInfo(); }
+    else sendGoal(wx, wy);
+  }
+  drag = null;
+});
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const [wx, wy] = toWorld(e.offsetX, e.offsetY);
+  view.scale = Math.min(400, Math.max(10, view.scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+  view.ox = e.offsetX - wx * view.scale; view.oy = e.offsetY + wy * view.scale;
+}, { passive: false });
+
+function sendGoal(x, y) {
+  if (wanderOn) setWander(false);
+  if (exploreOn) setExplore(false);
+  const th = robot ? Math.atan2(y - robot.y, x - robot.x) : 0;
+  goal = { x, y };
+  goalPub.publish({ header: { frame_id: 'map' },
+    pose: { position: { x, y, z: 0 }, orientation: { x: 0, y: 0, z: Math.sin(th / 2), w: Math.cos(th / 2) } } });
+  document.getElementById('goalInfo').textContent = `Đang đi tới (${x.toFixed(2)}, ${y.toFixed(2)}) m`;
+}
+
+document.getElementById('btnStop').onclick = () => {
+  estopPub.publish({ data: true });
+  if (robot) goalPub.publish({ header: { frame_id: 'map' }, pose: { position: { x: robot.x, y: robot.y, z: 0 },
+    orientation: { x: 0, y: 0, z: Math.sin(robot.th / 2), w: Math.cos(robot.th / 2) } } });
+  goal = null; path = [];
+  document.getElementById('goalInfo').textContent = 'Đã DỪNG. Bấm "Cho chạy lại" để tiếp tục.';
+};
+document.getElementById('btnResume').onclick = () => {
+  estopPub.publish({ data: false });
+  document.getElementById('goalInfo').textContent = 'Sẵn sàng. Bấm lên bản đồ để chọn điểm đến.';
+};
+document.getElementById('btnCenter').onclick = () => { if (robot) centerOn(robot.x, robot.y); };
+document.getElementById('btnFollow').onclick = () => {
+  follow = !follow; const b = document.getElementById('btnFollow');
+  b.textContent = follow ? '✋ Thôi bám theo' : '🎯 Bám theo xe'; b.style.background = follow ? '#1f5a3d' : '';
+};
+
+// lái tay: giữ nút để chạy (gửi 5 lần/giây), thả ra dừng
+let jogTimer = null;
+document.querySelectorAll('[data-v]').forEach(b => {
+  const [vx, wz] = b.dataset.v.split(',').map(Number);
+  const start = e => { e.preventDefault(); stopJog(); const f = () => cmdPub.publish({ linear: { x: vx, y: 0, z: 0 }, angular: { x: 0, y: 0, z: wz } }); f(); jogTimer = setInterval(f, 200); };
+  b.addEventListener('pointerdown', start);
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stopJog));
+});
+function stopJog() { if (jogTimer) { clearInterval(jogTimer); jogTimer = null; cmdPub.publish({ linear: { x: 0, y: 0, z: 0 }, angular: { x: 0, y: 0, z: 0 } }); } }
+
+// ---------- tự đi lang thang + lưu bản đồ ----------
+const wanderPub = T('/r3/wander', 'std_msgs/msg/Bool');
+let wanderOn = false;
+function setWander(on) {
+  wanderOn = on; wanderPub.publish({ data: on });
+  const b = document.getElementById('btnWander');
+  b.textContent = on ? '⏸ Tắt lang thang' : '🧭 Tự đi lang thang';
+  b.style.background = on ? '#245b3f' : '';
+  if (!on) document.getElementById('wanderInfo').textContent = 'Lang thang: TẮT';
+}
+document.getElementById('btnWander').onclick = () => {
+  if (!wanderOn) { estopPub.publish({ data: false }); if (exploreOn) setExplore(false); }
+  setWander(!wanderOn);
+};
+T('/r3/wander_state', 'std_msgs/msg/String', { throttle_rate: 500 }).subscribe(m => {
+  if (wanderOn) document.getElementById('wanderInfo').textContent = 'Lang thang: ' + m.data;
+});
+const explorePub = T('/r3/explore', 'std_msgs/msg/Bool');
+let exploreOn = false;
+function setExplore(on) {
+  exploreOn = on; explorePub.publish({ data: on });
+  const b = document.getElementById('btnExplore');
+  b.textContent = on ? '⏸ Tắt khám phá' : '🗺 Tự khám phá nhà';
+  b.style.background = on ? '#245b3f' : '';
+  if (!on) document.getElementById('exploreInfo').textContent = 'Khám phá: TẮT';
+}
+document.getElementById('btnExplore').onclick = () => {
+  if (!exploreOn) { estopPub.publish({ data: false }); if (wanderOn) setWander(false); }
+  setExplore(!exploreOn);
+};
+T('/r3/explore_state', 'std_msgs/msg/String').subscribe(m => {
+  document.getElementById('exploreInfo').textContent = 'Khám phá: ' + m.data;
+  if (m.data.startsWith('🏁') || m.data.startsWith('Đã dừng') || m.data.startsWith('Đã tắt')) {
+    exploreOn = false; const b = document.getElementById('btnExplore'); b.textContent = '🗺 Tự khám phá nhà'; b.style.background = '';
+  }
+});
+T('/r3/front_dist', 'std_msgs/msg/Float32', { throttle_rate: 300 }).subscribe(m => {
+  const el = document.getElementById('blockInfo'), d = m.data;
+  el.textContent = d <= 0 ? '⚠ Vật cản sát mũi xe' : `Vật cản gần nhất phía trước: ${d.toFixed(2)} m`;
+  el.style.color = d < 0.3 ? '#ff5a4f' : d < 0.6 ? '#ffd23f' : '';
+});
+
+document.getElementById('btnSave').onclick = () => {
+  saveNowPub.publish({ data: true });   // luôn lưu bản tự động trước
+  const name = prompt('Đã lưu bản tự động. Muốn lưu thêm một bản riêng thì đặt tên (không dấu), bỏ trống để thôi:', '');
+  if (!name) return;
+  const path = '/home/micoair/maps/' + name.replace(/[^a-zA-Z0-9_\-]/g, '_');
+  const info = document.getElementById('saveInfo');
+  info.textContent = 'Đang lưu…';
+  new ROSLIB.Service({ ros, name: '/slam_toolbox/save_map', serviceType: 'slam_toolbox/srv/SaveMap' })
+    .callService({ name: { data: path } }, r => {
+      new ROSLIB.Service({ ros, name: '/slam_toolbox/serialize_map', serviceType: 'slam_toolbox/srv/SerializePoseGraph' })
+        .callService({ filename: path }, () => { info.textContent = `Đã lưu ${path} (.pgm/.yaml/.posegraph)`; },
+                     e => { info.textContent = `Đã lưu ảnh bản đồ ${path}.pgm (lỗi lưu đồ thị: ${e})`; });
+    }, e => { info.textContent = 'Lỗi lưu bản đồ: ' + e; });
+};
+// Bản đồ tự lưu (mapkeeper): ~/maps/auto, bật nguồn lần sau tự nạp lại
+T('/r3/map_saved', 'std_msgs/msg/String').subscribe(m => { document.getElementById('saveInfo').textContent = m.data; });
+const saveNowPub = T('/r3/save_now', 'std_msgs/msg/Bool');
+// Dừng khẩn cũng tắt lang thang
+document.getElementById('btnStop').addEventListener('click', () => { setWander(false); setExplore(false); });
+
+// ---------- tay khiển RC (ELRS) ----------
+T('/r3/rc', 'std_msgs/msg/String', { throttle_rate: 1000 }).subscribe(m => {
+  let r = {}; try { r = JSON.parse(m.data); } catch (e) { return; }
+  let el = document.getElementById('rcInfo');
+  if (!el) { el = document.createElement('span'); el.id = 'rcInfo'; el.className = 'pill'; conn.after(el); }
+  if (!r.co_cong) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  const che = { tay: 'lái tay', lang_thang: 'lang thang', kham_pha: 'khám phá' }[r.che_do] || r.che_do;
+  el.textContent = !r.ket_noi ? '📡 RC: mất sóng' : `📡 RC ${r.arm ? 'ARM' : 'disarm'} · ${che}${r.lq != null ? ' · LQ ' + r.lq + '%' : ''}`;
+  el.className = 'pill ' + (!r.ket_noi ? 'bad' : r.arm ? 'ok' : '');
+});
+
+// ---------- camera Xiaozhi (qua r3_brain cổng 8090) ----------
+const XZ = `http://${HOST}:8090`;
+let xzCamOn = false, xzScreen = false;
+document.getElementById('btnXzCam').onclick = () => {
+  xzCamOn = !xzCamOn; const img = document.getElementById('xzcam'), b = document.getElementById('btnXzCam');
+  img.src = xzCamOn ? `${XZ}/cam/stream?t=${Date.now()}` : '';
+  b.textContent = xzCamOn ? '⏹ Tắt xem' : '▶ Xem camera';
+};
+document.getElementById('btnXzScreen').onclick = () => {
+  xzScreen = !xzScreen;
+  fetch(`${XZ}/cam/screen?on=${xzScreen ? 1 : 0}`).catch(() => {});
+  document.getElementById('btnXzScreen').textContent = xzScreen ? '📺 Tắt trên màn Xiaozhi' : '📺 Hiện lên màn Xiaozhi';
+};
+setInterval(() => {
+  if (!xzCamOn && !xzScreen) return;
+  fetch(`${XZ}/cam/status`).then(r => r.json()).then(s => {
+    const st = { idle: 'rảnh', listening: 'đang nghe', speaking: 'đang nói', offline: 'mất kết nối' }[s.board] || s.board;
+    document.getElementById('xzCamInfo').textContent =
+      s.board !== 'idle' ? `Xiaozhi ${st}: camera tạm dừng, nói xong sẽ chạy lại.` :
+      s.age > 3 ? 'Đang chờ hình từ Xiaozhi (tối đa ~7 giây)…' : `Đang xem trực tiếp · hình cách đây ${s.age}s`;
+  }).catch(() => { document.getElementById('xzCamInfo').textContent = 'Không kết nối được r3_brain (cổng 8090)'; });
+}, 2000);
+
+// ---------- vị trí xe & chỗ đã lưu ----------
+const setPosePub = T('/r3/set_pose', 'std_msgs/msg/String');
+const relocPub = T('/r3/relocalize', 'std_msgs/msg/Bool');
+const placePub = T('/r3/place', 'std_msgs/msg/String');
+function setPoseMode(on) {
+  poseMode = on; const b = document.getElementById('btnSetPose');
+  b.textContent = on ? '✖ Huỷ đặt vị trí' : '📍 Đặt vị trí xe'; b.style.background = on ? '#5a2a7a' : '';
+  if (on) document.getElementById('poseInfo').textContent =
+    'Bấm vào bản đồ ĐÚNG CHỖ xe đang đứng, giữ chuột kéo về phía MŨI XE rồi thả.';
+}
+document.getElementById('btnSetPose').onclick = () => { if (fenceDraw) return; setPoseMode(!poseMode); };
+document.getElementById('btnReloc').onclick = () => {
+  if (wanderOn) setWander(false); if (exploreOn) setExplore(false);
+  estopPub.publish({ data: false }); relocPub.publish({ data: true });
+};
+document.getElementById('btnPlaceSave').onclick = () => {
+  const name = prompt('Đặt tên chỗ xe đang đứng (vd: chỗ sạc, phòng khách):', 'chỗ sạc');
+  if (name) placePub.publish({ data: JSON.stringify({ op: 'save', name }) });
+};
+T('/r3/pose_status', 'std_msgs/msg/String').subscribe(m => { document.getElementById('poseInfo').textContent = m.data; });
+T('/r3/place_state', 'std_msgs/msg/String').subscribe(m => { document.getElementById('placeInfo').textContent = m.data; });
+T('/r3/places', 'std_msgs/msg/String').subscribe(m => {
+  let pl = {}; try { pl = JSON.parse(m.data); } catch (e) {}
+  const box = document.getElementById('placeList'); box.innerHTML = '';
+  Object.entries(pl).forEach(([k, ten]) => {
+    const b = document.createElement('button'); b.textContent = '➜ ' + ten;
+    b.title = 'Đi tới (chuột phải: xoá)';
+    b.onclick = () => { if (wanderOn) setWander(false); if (exploreOn) setExplore(false);
+      placePub.publish({ data: JSON.stringify({ op: 'go', name: ten }) }); };
+    b.oncontextmenu = ev => { ev.preventDefault(); if (confirm(`Xoá chỗ "${ten}"?`)) placePub.publish({ data: JSON.stringify({ op: 'delete', name: ten }) }); };
+    box.appendChild(b);
+  });
+});
+document.getElementById('btnStop').addEventListener('click', () => placePub.publish({ data: JSON.stringify({ op: 'cancel' }) }));
+
+// ---------- hàng rào ảo ----------
+const fenceSetPub = T('/r3/fences_set', 'std_msgs/msg/String');
+let fences = [], fenceDraw = false, fenceCur = [];
+T('/r3/fences', 'std_msgs/msg/String').subscribe(m => { try { fences = JSON.parse(m.data); } catch (e) {} updFenceInfo(); });
+function updFenceInfo(extra) {
+  document.getElementById('fenceInfo').textContent = extra ||
+    (fenceDraw ? `Đang vẽ: bấm lên bản đồ để thêm điểm (${fenceCur.length} điểm). Bấm "Xong" để lưu đoạn này.`
+               : `Có ${fences.length} hàng rào. Xe sẽ dừng trước hàng rào và Nav2 không lập đường đi qua.`);
+}
+function saveFences() { fenceSetPub.publish({ data: JSON.stringify(fences) }); }
+document.getElementById('btnFenceDraw').onclick = () => {
+  const b = document.getElementById('btnFenceDraw');
+  if (!fenceDraw) {
+    fenceDraw = true; fenceCur = []; b.textContent = '✔ Xong đoạn này'; b.style.background = '#7a5a12';
+  } else {
+    if (fenceCur.length >= 2) { fences.push(fenceCur); saveFences(); }
+    fenceDraw = false; fenceCur = []; b.textContent = '✏ Vẽ hàng rào'; b.style.background = '';
+  }
+  updFenceInfo();
+};
+document.getElementById('btnFenceUndo').onclick = () => {
+  if (fenceDraw && fenceCur.length) fenceCur.pop();
+  else if (!fenceDraw && fences.length && confirm('Xoá hàng rào vẽ gần nhất?')) { fences.pop(); saveFences(); }
+  updFenceInfo();
+};
+document.getElementById('btnFenceClear').onclick = () => {
+  if (fences.length && confirm('Xoá TẤT CẢ hàng rào?')) { fences = []; saveFences(); updFenceInfo(); }
+};
+T('/r3/fence_dist', 'std_msgs/msg/Float32', { throttle_rate: 500 }).subscribe(m => {
+  if (!fenceDraw && m.data < 1.0) updFenceInfo(`⚠ Hàng rào phía trước cách ${m.data.toFixed(2)} m`);
+  else if (!fenceDraw) updFenceInfo();
+});
+
+// ---------- điều khiển bằng bàn phím ----------
+// W/↑ tiến · S/↓ lùi · A/← quay trái · D/→ quay phải · giữ nhiều phím để đi cong
+// Shift = nhanh hơn · Space = dừng · Esc = DỪNG XE (khẩn cấp)
+const keys = new Set();
+let keyTimer = null;
+const KEYMAP = { w: 'f', arrowup: 'f', s: 'b', arrowdown: 'b', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' };
+function keyTwist(fast) {
+  const k = [...keys].map(x => KEYMAP[x]);
+  const lin = fast ? 0.25 : 0.15, ang = fast ? 1.1 : 0.7;
+  let vx = 0, wz = 0;
+  if (k.includes('f')) vx += lin;
+  if (k.includes('b')) vx -= lin * 0.8;
+  if (k.includes('l')) wz += ang;
+  if (k.includes('r')) wz -= ang;
+  return [vx, wz];
+}
+let shiftDown = false;
+function keySend() {
+  const [vx, wz] = keyTwist(shiftDown);
+  cmdPub.publish({ linear: { x: vx, y: 0, z: 0 }, angular: { x: 0, y: 0, z: wz } });
+  document.getElementById('keyInfo').textContent = (vx || wz) ? `Phím: v=${vx.toFixed(2)} m/s, quay=${wz.toFixed(1)} rad/s` : 'Phím: dừng';
+}
+function keyStop() {
+  keys.clear();
+  if (keyTimer) { clearInterval(keyTimer); keyTimer = null; }
+  cmdPub.publish({ linear: { x: 0, y: 0, z: 0 }, angular: { x: 0, y: 0, z: 0 } });
+  document.getElementById('keyInfo').textContent = 'Phím: dừng';
+}
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  shiftDown = e.shiftKey;
+  if (k === 'escape') { document.getElementById('btnStop').click(); keyStop(); return; }
+  if (k === ' ') { e.preventDefault(); keyStop(); return; }
+  if (!(k in KEYMAP)) return;
+  e.preventDefault();
+  if (keys.has(k)) return;              // bỏ qua lặp phím của hệ điều hành
+  keys.add(k);
+  keySend();
+  if (!keyTimer) keyTimer = setInterval(keySend, 150);
+});
+document.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  shiftDown = e.shiftKey;
+  if (!keys.delete(k)) return;
+  if (keys.size === 0) keyStop(); else keySend();
+});
+window.addEventListener('blur', keyStop);   // chuyển cửa sổ khác thì dừng xe
+document.addEventListener('visibilitychange', () => { if (document.hidden) keyStop(); });
+</script>
+</body>
+</html>

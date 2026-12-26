@@ -1,0 +1,21 @@
+r3_driver:
+  ros__parameters:
+    port: /dev/ttyAMA0
+    baud: 115200
+    track_width: 0.17       # do khoang cach giua 2 xich (m) roi sua
+    linear_scale: 1.0       # hieu chinh: quang duong that / quang duong odom
+    angular_scale: 1.0      # hieu chinh: goc that / goc odom
+    max_linear: 0.3
+    max_angular: 1.2
+    cmd_timeout: 0.5
+    udp_port: 9870
+    feedback_interval_ms: 50
+    publish_tf: true
+    main_type: 3            # 3 = vong kin PID theo encoder (bat buoc de quay tai cho + odom dung)
+    invert_forward: false   # true neu phim Tien lam xe chay lui
+    min_turn_rate: 0.0      # rad/s, tang (vd 1.0) neu quay cham qua xich khong nhuc nhich
+    safety_dist: 0.30       # m, vat can gan hon -> khong cho tien (ap dung cho moi nguon lenh)
+    fence_stop_dist: 0.25   # m, dung truoc hang rao ao ve tren web
+    max_reverse_speed: 0.10 # m/s, lui cham (khong co camera phia sau)
+    max_reverse_time: 3.0   # s lui lien tuc toi da (~0.3 m), sau do phai dung/tien moi lui tiep
+    rear_safety_dist: 0.20  # m, co lidar S1: vat phia sau gan hon -> khong cho lui (bo gioi han thoi gian lui)
