@@ -7,6 +7,8 @@ Xe xích nhỏ chạy **ROS 2 Jazzy** trên **Raspberry Pi 5**:
 
 Mã nguồn mở theo giấy phép [MIT](LICENSE). Tài liệu viết bằng tiếng Việt.
 
+<p align="center"><img src="docs/anh/r3_nghieng.jpg" width="720" alt="Xe R3: camera RealSense D430 ở mũi, khối pin và mạch xếp tầng phía sau"></p>
+
 > ⚠️ Đây là dự án tự làm, đang phát triển. Lần đầu chạy hãy **kê xích lên khỏi mặt đất**. Luôn có người trông khi xe tự đi, nhất là khi trong nhà có trẻ nhỏ, thú cưng hoặc cầu thang.
 
 ---
@@ -27,6 +29,15 @@ Mã nguồn mở theo giấy phép [MIT](LICENSE). Tài liệu viết bằng ti�
 | **Tay khiển RC** | Lái như drone bằng tay khiển ExpressLRS (ví dụ RadioMaster AX12), có ARM / DISARM. Công tắc 3 nấc chuyển lái tay / lang thang / khám phá. Mất sóng thì dừng. Điện áp pin hiện trên màn hình tay khiển. |
 | **An toàn** | Giới hạn tốc độ. Lùi chậm và ngắn khi không có lidar (không thấy phía sau). Mất lệnh 0,5 s thì dừng. Có lệnh dừng khẩn cấp `/r3/estop`. Cảnh báo pin yếu. |
 | **Chạy khi bật nguồn** | Dịch vụ systemd tự khởi động. Lệnh tắt `r3` để xem trạng thái, xem lỗi, đổi chế độ, bật/tắt lidar, quản lý bản đồ, hiệu chỉnh quãng đường và góc quay. |
+
+## Hình ảnh
+
+| | |
+|---|---|
+| <img src="docs/anh/r3_truoc.jpg" width="360" alt="Mặt trước: D430 gắn thấp ở mũi xe"> | <img src="docs/anh/r3_ben.jpg" width="360" alt="Bên hông: xích, khối mạch xếp tầng"> |
+| Mặt trước: D430 gắn thấp ở mũi xe (cao khoảng 5,5 cm) | Bên hông. Phía sau là trang web đang vẽ bản đồ |
+| <img src="docs/anh/r3_mach.jpg" width="360" alt="Khối mạch: pin 18650 ở dưới, các tầng mạch và Raspberry Pi 5 ở trên"> | <img src="docs/anh/r3_gam.jpg" width="360" alt="Gầm xe: 2 động cơ WHEELTEC MG513P30 12V có encoder"> |
+| Khối mạch xếp tầng: hộp pin 18650 ở dưới, mạch điều khiển và Raspberry Pi 5 ở trên, nút nguồn trên nắp | Gầm xe: 2 động cơ **WHEELTEC MG513P30 12 V** có encoder, dây encoder đi lên qua lỗ giữa |
 
 ## Linh kiện cần để lắp
 

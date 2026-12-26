@@ -6,7 +6,7 @@ Danh sách này lấy theo những gì mã nguồn thực sự dùng (cổng, gi
 
 | # | Linh kiện | SL | Ghi chú |
 |---|---|---|---|
-| 1 | **Khung xe xích R3**, 2 động cơ DC giảm tốc **có encoder** (MG513, 12 V) | 1 | Bản dùng khi viết code là khung R3 tiêu chuẩn. Khung khác cũng được nếu là xe 2 bánh/xích vi sai có encoder: sửa `track_width` trong `config/r3_driver.yaml`. |
+| 1 | **Khung xe xích R3**, 2 động cơ DC giảm tốc **có encoder** (WHEELTEC MG513P30, 12 V) | 1 | Bản dùng khi viết code là khung R3 tiêu chuẩn, xem [ảnh gầm xe](docs/anh/r3_gam.jpg). Khung khác cũng được nếu là xe 2 bánh/xích vi sai có encoder: sửa `track_width` trong `config/r3_driver.yaml`. |
 | 2 | **Waveshare General Driver for Robots** (ESP32, firmware `ugv_base_general`) | 1 | Điều khiển 2 động cơ, đọc encoder, đo điện áp pin. Pi gửi lệnh JSON qua UART 115200. Code chạy chế độ vòng kín PID theo encoder (`main_type: 3`). |
 | 3 | **Raspberry Pi 5** | 1 | 4 GB chạy được. **8 GB** dư dả hơn khi bật cả SLAM, Nav2 và web. Kèm tản nhiệt có quạt (Active Cooler). |
 | 4 | Thẻ microSD **32 GB+** (A2) hoặc SSD NVMe + mạch M.2 cho Pi 5 | 1 | Cài **Ubuntu 24.04** (bản cho Raspberry Pi) + **ROS 2 Jazzy**. SSD bền hơn khi xe ghi bản đồ liên tục. |
@@ -14,7 +14,7 @@ Danh sách này lấy theo những gì mã nguồn thực sự dùng (cổng, gi
 | 6 | **Pin Li-ion 3S** (11,1–12,6 V), ví dụ 3 cell 18650 + mạch bảo vệ (BMS) | 1 | Cấp cho General Driver và động cơ. Code báo **PIN YẾU dưới 10,6 V**. Dưới mức này, sụt áp khi động cơ kéo có thể làm ESP32 hoặc Pi khởi động lại. |
 | 7 | **Nguồn 5 V – 5 A cho Pi 5** | 1 | Lấy từ pin 3S qua mạch hạ áp 5 V **≥ 5 A** (cổng USB-C hoặc chân 5 V GPIO), hoặc dùng mạch UPS 3S cho Pi. Kiểm tra mạch ra được 5 V 5 A trước khi mua. Thiếu dòng thì Pi tự khởi động lại khi D430 và Nav2 chạy nặng. Không lấy nguồn Pi từ cổng 5 V nhỏ của mạch điều khiển động cơ. |
 | 8 | Công tắc nguồn, đầu nối (XT30/XT60 hoặc tương đương), cầu chì nhỏ cho nhánh pin | 1 bộ | |
-| 9 | Dây UART 3 sợi (Dupont/JST), ốc M2.5/M3, trụ đồng, tấm đế (nhựa in 3D, mica…) | 1 bộ | Đế gắn Pi, D430, pin: tự thiết kế theo khung. |
+| 9 | Dây UART 3 sợi (Dupont/JST), ốc M2.5/M3, trụ đồng, tấm đế (nhựa in 3D, mica…) | 1 bộ | Đế gắn Pi, D430, pin: tự thiết kế theo khung. Cách xếp tầng trên xe mẫu: xem [ảnh khối mạch](docs/anh/r3_mach.jpg). |
 
 ## 2. Linh kiện tùy chọn
 
